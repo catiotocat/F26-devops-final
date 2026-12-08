@@ -1,0 +1,86 @@
+---
+- name: deploy and run url shortener
+  hosts: all
+  become: true
+
+  tasks:
+  - name: ensure cache updated
+    ansible.builtin.apt:
+      update_cache: yes
+
+
+  - name: Install aptitude
+    apt:
+      name: aptitude
+      state: latest
+      update_cache: true
+
+  - name: Install required system packages
+    apt:
+      pkg:
+        - ca-certificates
+        - curl
+        - gnupg
+        - software-properties-common
+        - python3-pip
+        - python3-venv
+        - python3-setuptools
+      state: latest
+      update_cache: true
+
+  - name: Add Docker repo (properly)
+    deb822_repository:
+      name: docker
+      types: deb
+      uris: https://download.docker.com/linux/ubuntu
+      suites: '{{ ansible_distribution_release }}'
+      components: stable
+      signed_by: https://download.docker.com/linux/ubuntu/gpg
+
+  - name: Update apt and install Docker Engine
+    apt:
+      pkg:
+        - docker-ce
+        - docker-ce-cli
+        - containerd.io
+        - docker-buildx-plugin
+        - docker-compose-plugin
+      state: latest
+      update_cache: true
+
+  - name: Install Docker Module for Python
+    ansible.builtin.apt:
+      name: python3-docker
+      state: present
+
+  - name: start docker
+    ansible.builtin.systemd_service:
+      enabled: true
+      name: docker
+      state: "started"
+
+  - name: install git
+    ansible.builtin.apt:
+      name: git
+      state: present
+
+  - name: clone repo
+    ansible.builtin.git:
+      dest: /url-shortener/
+      repo: https://github.com/catiotocat/F26-devops-final.git
+
+  - name: docker build
+    community.docker.docker_image_build:
+      name: "url_shortener"
+      path: /url-shortener/
+      rebuild: "always"
+
+  - name: docker run
+    community.docker.docker_container:
+      auto_remove: true
+      detach: true
+      image: "url_shortener"
+      name: "url_shortener"
+      state: started
+      published_ports:
+        - "3000:3000"
